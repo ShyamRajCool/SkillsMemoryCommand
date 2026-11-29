@@ -254,6 +254,7 @@ TEST(heap_random) {
     std::mt19937 rng(52);
     std::uniform_int_distribution<int> distribution(-1000000, 1000000);
     std::vector<int> data_vector(k1);
+
     for (int& x : data_vector) x = distribution(rng);
 
     auto start_1 = std::chrono::steady_clock::now();
@@ -262,6 +263,7 @@ TEST(heap_random) {
 
     std::vector<int> sorted = data_vector;
     auto start_2 = std::chrono::steady_clock::now();
+
     std::sort(sorted.begin(), sorted.end(), std::greater<int>{});
     auto end_2 = std::chrono::steady_clock::now();
 
@@ -284,7 +286,8 @@ TEST(lru_update) {
     CHECK_EQ(cache_sample_1.size(), std::size_t{2});
     CHECK_EQ(cache_sample_1.stats().evictions, std::size_t{0});
 
-    REQUIRE(cache_sample_1.get("banana") != nullptr);   
+    REQUIRE(cache_sample_1.get("banana") != nullptr);  
+
     CHECK_EQ(*cache_sample_1.get("banana"), 3);      
     CHECK(cache_sample_1.get("67") == nullptr); 
 
@@ -399,6 +402,7 @@ TEST(ctx_overbudget){
     std::vector<ContextItem> c_items{{Role::System,100,false},{Role::Tool,50,false},{Role::User,67,true},{Role::User,12,false},{Role::Tool,100,true}};
 
     ContextPlan plan = select_context(c_items,200,2);
+
     CHECK_EQ(plan.keep, (std::vector<std::size_t>{0,2,3,4}));
     CHECK_EQ(plan.total_tokens,std::size_t{279});
     CHECK(plan.over_budget);
@@ -408,14 +412,90 @@ TEST(ctx_overbudget){
 TEST(ctx_within_budget){
     std::vector<ContextItem> c_items{{Role::System,100,false},{Role::System,50,true},{Role::User,67,true},{Role::User,12,false},{Role::Tool,100,true}};
     ContextPlan plan = select_context(c_items,350,0);
+
+
     CHECK_EQ(plan.keep,(std::vector<std::size_t>{0,1,2,3,4}));
     CHECK_EQ(plan.total_tokens,std::size_t{329});
     CHECK(!plan.over_budget);
 
     ContextPlan plan_2 = select_context(c_items,10,10);
+
     CHECK_EQ(plan_2.keep, (std::vector<std::size_t>{0,1,2,3,4}));
     CHECK_EQ(plan_2.total_tokens, std::size_t{329});
     CHECK(plan_2.over_budget);
+
+}
+
+TEST(pol_all_policy){
+    AllowlistPolicy allowedCommand({"ls", "echo"});
+    CommandRequest req1;
+    req1.program = "ls";
+
+    CHECK(allowedCommand.evaluate(req1).kind == Decision::Kind::Allow);
+    CommandRequest req2;
+    req2.program = "rm";
+
+    CHECK(allowedCommand.evaluate(req2).kind == Decision::Kind::Deny);
+
+    ArgumentPatternPolicy pattern({"","?","#","rm -rf"});
+    CommandRequest prog;
+    prog.program = "echo";
+    prog.args = {"ECE 309"};
+    CHECK(pattern.evaluate(prog).kind == Decision::Kind::Allow);
+
+    CommandRequest deny;
+    deny.program = "rm";
+    deny.args = {"-rf"};
+
+    CHECK(pattern.evaluate(deny).kind == Decision::Kind::Deny);
+
+    ConfirmPolicy confirmedPolicies({"git","make"});
+    CommandRequest req3;
+    req3.program = "git";
+
+    CHECK(confirmedPolicies.evaluate(req3).kind == Decision::Kind::Ask);
+    CHECK(confirmedPolicies.evaluate(prog).kind == Decision::Kind::Allow);
+
+}
+
+TEST(pol_zeromax){
+    ManualClock clk_set(46);
+    RateLimitPolicy limit(0,23.0,clk_set);
+    CommandRequest req;
+    req.program = "echo";
+
+    CHECK(limit.evaluate(req).kind == Decision::Kind::Deny);
+    CHECK(limit.tracked() == std::size_t{0});
+}
+
+TEST(pol_predence_nullptr){
+    PolicyChain chain1;
+    CHECK(!chain1.add(nullptr));
+    CHECK_EQ(chain1.size(),std::size_t{0});
+
+    CommandRequest req;
+    req.program = "rm";
+
+    Decision eval = chain1.evaluate(req);
+    CHECK(eval.kind == Decision::Kind::Deny);
+
+    CHECK_EQ(eval.policy, std::string("chain"));
+
+    auto ls = std::make_unique<PolicyChain>();
+
+    REQUIRE(ls -> add(std::make_unique<AllowlistPolicy>(std::vector<std::string>{"ls"})));
+
+    PolicyChain chain2;
+    auto random = std::make_unique<FixedPolicy>(Decision::Kind::Allow, "random");
+    FixedPolicy* r = random.get();
+
+    REQUIRE(chain2.add(std::move(ls)));
+    REQUIRE(chain2.add(std::move(random)));
+
+    Decision final_decision = chain2.evaluate(req);
+    CHECK(final_decision.kind == Decision::Kind::Deny);
+    CHECK_EQ(final_decision.policy, std::string("allowlist"));
+    CHECK_EQ(r -> calls, 0);
 
 }
 

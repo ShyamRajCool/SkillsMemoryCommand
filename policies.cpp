@@ -1,0 +1,106 @@
+// src/policy/policies.cpp — YOU IMPLEMENT. Spec §5.2.
+
+#include "policy/policies.h"
+
+#include <utility>
+
+AllowlistPolicy::AllowlistPolicy(const std::vector<std::string>& programs) {
+    // TODO: copy the names into programs_ (an std::unordered_set).
+    // Clue: sets use insert(x), not push_back(x). One-liner: in the member
+    // initializer list,  programs_(programs.begin(), programs.end()).
+    for (const std::string& program: programs){
+        programs_.insert(program);
+    }
+
+}
+
+Decision AllowlistPolicy::evaluate(const CommandRequest& req) {
+    // TODO
+    // Clue: test membership with  programs_.count(x) > 0  or
+    // programs_.find(x) != programs_.end().  (contains() is C++20; this
+    // project is C++17.)  Build results with Decision::allow(reason, name())
+    // and Decision::deny(reason, name()). Any non-empty reason is fine;
+    // naming the program ("'rm' is not on the allowlist") helps the user.
+    if (programs_.count(req.program) > 0){ //already listed program
+        return Decision::allow("'" + req.program + "' is on the allowlist",name());
+    }
+    else{
+        return Decision::deny("'" + req.program + "' is not the allowlist",name());
+    }
+}
+
+ArgumentPatternPolicy::ArgumentPatternPolicy(std::vector<std::string> patterns)
+    : patterns_(std::move(patterns)) {}
+
+Decision ArgumentPatternPolicy::evaluate(const CommandRequest& req) {
+    // TODO: search req.command_line() for each pattern.
+    // Clue: std::string::find returns std::string::npos when it finds
+    // nothing, NOT 0 or false. "if (line.find(p))" is true for almost
+    // everything. Compare with npos.
+    // Clue: skip empty patterns: every string "contains" the empty string.
+
+    std::string pattern_eval = req.command_line();
+    for (const std::string& pattern: patterns_){ //forbidden pattern checking with precedence
+        if (!pattern.empty() && pattern_eval.find(pattern) != std::string::npos){
+            return Decision::deny("pattern denied: '" + pattern + "'",name());
+        }
+
+    }
+    return Decision::allow("Pattern passes policy", name());
+}
+
+ConfirmPolicy::ConfirmPolicy(const std::vector<std::string>& programs) {
+    // TODO
+    for (const std::string& program: programs){
+        programs_.insert(program);
+    }
+    (void)programs;
+}
+
+Decision ConfirmPolicy::evaluate(const CommandRequest& req) {//listed programs asked for
+    // TODO: Decision::ask(...) for listed programs, Decision::allow(...) otherwise.
+    std::size_t total = programs_.count(req.program);
+    if (total >0){
+        return Decision::ask("'" + req.program + " requires confirmation according to policy", name());
+    }
+    else{
+        return Decision::allow("'" + req.program + " doesn't require confirmation according to policy", name());
+    }
+}
+
+RateLimitPolicy::RateLimitPolicy(std::size_t max_commands, double window_seconds, const Clock& clock)
+    : max_(max_commands), window_(window_seconds), clock_(clock) {}
+
+Decision RateLimitPolicy::evaluate(const CommandRequest& req) {
+    // TODO: drop timestamps that left the window, then decide.
+    // Clues, in order:
+    //  1. now = clock_.now_seconds().
+    //  2. While the queue is NOT empty and its front timestamp has left the
+    //     window, pop it. A timestamp s is still INSIDE when now - s < window_,
+    //     so it has left when now - s >= window_ (exactly window_ seconds old
+    //     counts as gone). Calling front() on an empty queue is undefined
+    //     behavior (UBSan says "misaligned address"): check empty() first.
+    //  3. If the queue already holds max_ timestamps: Deny, and do NOT push.
+    //  4. Otherwise push(now) and Allow. Only allowed requests are recorded.
+    double now = clock_.now_seconds(); 
+    bool queue_empty = times_.empty(); //flag for empty queue
+
+    while (!queue_empty && (now - times_.front()) >= window_){ //now - times.front() needed here because exact time is
+                                                               //analyzed. Queue mustn't be empty
+        
+        times_.pop();
+        queue_empty = times_.empty();
+    }
+
+    if (times_.size() >= max_){//Max reqs, therefore, must deny
+        return Decision::deny(req.program + " is denied. Rate Limit Reached. Rate limit is " + std::to_string(max_) + " per " + std::to_string(window_) + " seconds", name());
+    }
+    else{//Below threshold
+        times_.push(now);
+        return Decision::allow(req.program + " is allowed. Within Rate Limit. Rate limit is " + std::to_string(max_),name());
+    }
+
+    
+}
+
+std::size_t RateLimitPolicy::tracked() const noexcept { return times_.size(); }
