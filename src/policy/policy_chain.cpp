@@ -9,13 +9,22 @@ bool PolicyChain::add(std::unique_ptr<Policy> child) {
     // Clue: a unique_ptr cannot be copied. Check for nullptr first, then
     // children_.push_back(std::move(child)). Plain push_back(child) gives a
     // long error mentioning "use of deleted function unique_ptr(const unique_ptr&)".
-    (void)child;
-    return false;
+    if (child == nullptr){
+        return false;
+    }
+    else{
+        children_.push_back(std::move(child));
+        return true;
+    }
+
 }
 
 std::size_t PolicyChain::size() const noexcept { return children_.size(); }
 
-Decision PolicyChain::evaluate(const CommandRequest& req) {
+Decision PolicyChain::evaluate(const CommandRequest& req) {//Check is request is accepted, but
+                                                           //the first deny stops everything.
+                                                           //If there is an ask, then that takes precedence.
+                                                           //If neither of those, then request was allowed by all policies within the chain
     // TODO
     // Clues:
     //  * Handle the empty chain before the loop (Deny, policy "chain").
@@ -26,6 +35,32 @@ Decision PolicyChain::evaluate(const CommandRequest& req) {
     //    only the FIRST Ask; after the loop return that Ask if there was one.
     //  * The enum is nested: write Decision::Kind::Deny, not Deny or
     //    Decision::Deny.
-    (void)req;
-    return Decision::deny("not implemented", name());
+
+    bool found = false;
+    Decision ask_1;
+
+    if (children_.empty()){
+        return Decision::deny("Denied. No chain exists", name());
+    }
+
+    for (const std::unique_ptr<Policy>& child: children_){
+        Decision eval = child -> evaluate(req);
+        if (eval.kind == Decision::Kind::Deny){
+            return eval;
+        }
+        else{
+            if (eval.kind == Decision::Kind::Ask && !found){
+                ask_1 = eval;
+                found = true;
+            }
+        }
+    }
+
+    if (found){
+        return ask_1;
+    }
+    else{
+        return Decision::allow("Requested was allowed", name());
+    }
+    
 }
