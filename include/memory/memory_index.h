@@ -75,6 +75,7 @@ private:
     // Clue: in the .cpp, a helper that RETURNS Node* must be written
     //   MemoryIndex::Node* MemoryIndex::remove_node(...)
     // (plain "Node*" there gives "'Node' does not name a type").
+    
     struct Node {
         MemoryRecord rec;
         Node*        left = nullptr;
@@ -83,4 +84,15 @@ private:
 
     Node*       root_ = nullptr;
     std::size_t count_ = 0;
+
+    static void destroy(Node* n);
+    static std::size_t height_of(const Node* n);
+    static void in_order(const Node* n, const std::function<void(const MemoryRecord&)>& fn);
+    //static Node* remove_node(Node* n, std:: uint64_t id, bool* removed);
+
+
+    bool Case1(Node* parent, Node* node);
+    bool Case2(Node* parent, Node* node);
+    void Case3(Node* parent, Node* node);
+
 };
