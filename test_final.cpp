@@ -243,7 +243,7 @@ TEST(heap_topk) {
     CHECK_EQ(top_k(nums, 0), (std::vector<int>{}));
     CHECK_EQ(top_k(std::vector<int>{}, 3), (std::vector<int>{}));
     CHECK_EQ(top_k(nums, 2), (std::vector<int>{564, 310}));
-    CHECK_EQ(top_k(nums, 10), (std::vector<int>{564, 310, 309, 306, 212, 5, 2}));
+    CHECK_EQ(top_k(nums, 10), (std::vector<int>{564, 310, 309, 306, 212, 5, 2})); //everything is sorted and all n is returned
 }
 
 //test 11
@@ -255,7 +255,8 @@ TEST(heap_random) {
     std::uniform_int_distribution<int> distribution(-1000000, 1000000);
     std::vector<int> data_vector(k1);
 
-    for (int& x : data_vector) x = distribution(rng);
+    
+    for (int& x : data_vector){x = distribution(rng);}
 
     auto start_1 = std::chrono::steady_clock::now();
     std::vector<int> actual = top_k(data_vector, k2);
@@ -267,7 +268,7 @@ TEST(heap_random) {
     std::sort(sorted.begin(), sorted.end(), std::greater<int>{});
     auto end_2 = std::chrono::steady_clock::now();
 
-    std::vector<int> theoretical(sorted.begin(), sorted.begin() + k2);
+    std::vector<int> theoretical(sorted.begin(), sorted.begin() + k2); //first k of every sorted one
     CHECK_EQ(actual, theoretical);
 
     double topk_ms = std::chrono::duration<double, std::milli>(end_1 - start_1).count();
@@ -281,7 +282,7 @@ TEST(lru_update) {
 
     cache_sample_1.put("apple", 1);
     cache_sample_1.put("banana", 2);
-    cache_sample_1.put("banana", 3);   
+    cache_sample_1.put("banana", 3);   //same key as before
 
     CHECK_EQ(cache_sample_1.size(), std::size_t{2});
     CHECK_EQ(cache_sample_1.stats().evictions, std::size_t{0});
@@ -289,12 +290,12 @@ TEST(lru_update) {
     REQUIRE(cache_sample_1.get("banana") != nullptr);  
 
     CHECK_EQ(*cache_sample_1.get("banana"), 3);      
-    CHECK(cache_sample_1.get("67") == nullptr); 
+    CHECK(cache_sample_1.get("67") == nullptr); //key shouldn't be added because of miss
 
     cache_sample_1.put("krillion", 4); 
 
     CHECK_EQ(cache_sample_1.keys_mru_to_lru(), (std::vector<std::string>{"krillion", "banana"}));
-    CHECK_EQ(cache_sample_1.stats().hits, std::size_t{2});
+    CHECK_EQ(cache_sample_1.stats().hits, std::size_t{2}); //banana was found two times
     CHECK_EQ(cache_sample_1.stats().misses, std::size_t{1});
     CHECK_EQ(cache_sample_1.stats().evictions, std::size_t{1});
 }
@@ -306,17 +307,17 @@ TEST(lru_erase_and_empty_and_single) {
     cache_sample_2.put(2, 200);
     cache_sample_2.put(3, 301);  
 
-    CHECK(cache_sample_2.erase(2));                                        
+    CHECK(cache_sample_2.erase(2));    //middle                                    
     CHECK_EQ(cache_sample_2.keys_mru_to_lru(), (std::vector<int>{3,1}));
 
     cache_sample_2.put(4, 492);
 
-    CHECK(cache_sample_2.erase(4));                                        
+    CHECK(cache_sample_2.erase(4));          //front                              
     CHECK_EQ(cache_sample_2.keys_mru_to_lru(), (std::vector<int>{3, 1}));
 
-    CHECK(cache_sample_2.erase(1));                                        
+    CHECK(cache_sample_2.erase(1));      //back                                  
     CHECK_EQ(cache_sample_2.keys_mru_to_lru(), (std::vector<int>{3}));
-    CHECK(!cache_sample_2.erase(99));                                     
+    CHECK(!cache_sample_2.erase(99)); //fake number                             
 
     LruCache<int, int> empty(0);                               
     empty.put(1, 109);
@@ -324,7 +325,7 @@ TEST(lru_erase_and_empty_and_single) {
 
     LruCache<int, int> single(1);                              
     single.put(1, 93);
-    single.put(2, 1);
+    single.put(2, 1); //key 1 is evicted
     CHECK(!single.contains(1));
     CHECK(single.contains(2));
 }
@@ -332,15 +333,15 @@ TEST(lru_erase_and_empty_and_single) {
 TEST(bst_remove_reject){
     MemoryIndex tree;
 
-    std::vector<std::uint64_t> nums{212, 5, 306, 309, 310, 564};
+    std::vector<std::uint64_t> nums{212, 5, 306, 309, 310, 564}; //r = 212, children are 5 and 306. 306-309-310-564 LL format of BST (NO AVL)
     for (std::uint64_t num : nums) {
         REQUIRE(tree.insert(MemoryRecord{num, "Entry "}));
     }
 
-    CHECK(!tree.remove(511));
-    REQUIRE(tree.remove(564));
-    REQUIRE(tree.remove(309));
-    REQUIRE(tree.remove(212));
+    CHECK(!tree.remove(511)); 
+    REQUIRE(tree.remove(564)); //Case 1 leaf
+    REQUIRE(tree.remove(309)); //Case 2 has a child
+    REQUIRE(tree.remove(212)); //Case 3 is a root with two children; successor operation
 
     CHECK_EQ(tree.size(), std::size_t{3});
 }
@@ -353,7 +354,7 @@ TEST(bst_dup_hand_clear){
 
     REQUIRE(tree.insert(MemoryRecord{250,"newEntry"}));
     CHECK_EQ(tree.height(), std::size_t{1});
-    CHECK(!tree.insert(MemoryRecord{250,"Same"}));
+    CHECK(!tree.insert(MemoryRecord{250,"Same"})); //no dupe IDs
     CHECK_EQ(tree.size(), std::size_t{1});
 
     std::vector<std::uint64_t> nums{2, 212, 5, 306, 309, 310, 564};
@@ -361,7 +362,7 @@ TEST(bst_dup_hand_clear){
         REQUIRE(tree.insert(MemoryRecord{num,"Entry "}));
     }
 
-    CHECK_EQ(tree.height(),std::size_t{5});
+    CHECK_EQ(tree.height(),std::size_t{5}); //longest path is  250 -> 306 -> 309 -> 310 -> 564
     CHECK(tree.find(511) == nullptr);
 
     tree.clear();
@@ -427,7 +428,7 @@ TEST(ctx_within_budget){
 }
 
 TEST(pol_all_policy){
-    AllowlistPolicy allowedCommand({"ls", "echo"});
+    AllowlistPolicy allowedCommand({"ls", "echo"}); //realistic commands
     CommandRequest req1;
     req1.program = "ls";
 
@@ -437,7 +438,7 @@ TEST(pol_all_policy){
 
     CHECK(allowedCommand.evaluate(req2).kind == Decision::Kind::Deny);
 
-    ArgumentPatternPolicy pattern({"","?","#","rm -rf"});
+    ArgumentPatternPolicy pattern({"","?","#","rm -rf"});// no empty allowed
     CommandRequest prog;
     prog.program = "echo";
     prog.args = {"ECE 309"};
@@ -481,7 +482,7 @@ TEST(pol_predence_nullptr){
 
     CHECK_EQ(eval.policy, std::string("chain"));
 
-    auto ls = std::make_unique<PolicyChain>();
+    auto ls = std::make_unique<PolicyChain>(); //nested chain
 
     REQUIRE(ls -> add(std::make_unique<AllowlistPolicy>(std::vector<std::string>{"ls"})));
 
@@ -496,6 +497,116 @@ TEST(pol_predence_nullptr){
     CHECK(final_decision.kind == Decision::Kind::Deny);
     CHECK_EQ(final_decision.policy, std::string("allowlist"));
     CHECK_EQ(r -> calls, 0);
+
+}
+
+TEST(graph_chain){
+    DepGraph graph1;
+
+    CHECK(graph1.add_node("LENOVO"));
+    CHECK(graph1.add_node("SAMSUNG"));
+    CHECK(graph1.add_node("LG"));
+    CHECK(graph1.add_edge("LENOVO", "SAMSUNG"));
+    CHECK(graph1.add_edge("SAMSUNG","LG"));
+
+    std::vector<std::string> order;
+    std::string error;
+    REQUIRE(graph1.order_from("LENOVO", &order, &error));
+    CHECK_EQ(order, (std::vector<std::string>{"LG", "SAMSUNG", "LENOVO"}));
+
+    DepGraph s_loop;
+    CHECK(s_loop.add_node("blue"));
+    CHECK(s_loop.add_node("orange"));
+    CHECK(s_loop.add_edge("blue", "orange"));
+    CHECK(s_loop.add_edge("orange","orange"));
+
+    CHECK(!s_loop.order_from("blue",&order,&error));
+    CHECK_EQ(error, std::string("cycle: orange -> orange"));
+
+    DepGraph three_n_cycle;
+
+    CHECK(three_n_cycle.add_node("Knicks"));
+    CHECK(three_n_cycle.add_node("Cavs"));
+    CHECK(three_n_cycle.add_node("Hornets"));
+
+    CHECK(three_n_cycle.add_edge("Knicks","Cavs"));
+
+    CHECK(three_n_cycle.add_edge("Cavs","Hornets"));
+    CHECK(three_n_cycle.add_edge("Hornets","Knicks"));
+    CHECK(!three_n_cycle.order_from("Knicks", &order, &error));
+    CHECK_EQ(error, std::string("cycle: Knicks -> Cavs -> Hornets -> Knicks"));
+
+    DepGraph missing_exact;
+    CHECK(missing_exact.add_node("UNC"));
+    CHECK(missing_exact.add_node("State"));
+    CHECK(missing_exact.add_node("Duke"));
+    CHECK(missing_exact.add_edge("UNC","State"));
+    CHECK(missing_exact.add_edge("UNC","Duke"));
+    CHECK(missing_exact.add_edge("UNC", "Imperial College London"));
+
+    CHECK(!missing_exact.order_from("UNC",&order, &error));
+    CHECK_EQ(error, std::string("missing: Imperial College London (required by UNC)"));
+
+    DepGraph dependents_ordering;
+    std::vector<std::string> movies = {"Endgame", "Into the spiderverse", "Secret Wars", "Doomsday"};
+
+    CHECK(dependents_ordering.add_node("Avengers"));
+    CHECK(dependents_ordering.add_node("Endgame"));
+    CHECK(dependents_ordering.add_node("Secret Wars"));
+    CHECK(dependents_ordering.add_node("Into the spiderverse"));
+    CHECK(dependents_ordering.add_node("Doomsday"));
+
+    CHECK(dependents_ordering.add_edge("Endgame", "Avengers"));
+    CHECK(dependents_ordering.add_edge("Secret Wars", "Avengers"));
+    CHECK(dependents_ordering.add_edge("Into the spiderverse", "Avengers"));
+    CHECK(dependents_ordering.add_edge("Doomsday", "Endgame")); 
+    
+    CHECK_EQ(dependents_ordering.dependents("Avengers"), movies);
+
+}
+
+TEST(index_posting_rank_tie_avg){
+    SkillIndex index;
+    index.add(0,"RSV VERILOG git verilog");
+    index.add(1, "cpp VERILOG RSV");
+    REQUIRE(index.postings("verilog") != nullptr);
+    CHECK_EQ(*index.postings("verilog"), (std::vector<std::size_t>{0,1}));
+    std::string word = "lemon";
+
+    std::vector<std::size_t> sizes = {100,1000,5000};
+
+    for (std::size_t size : sizes){
+        SkillIndex index;
+
+        std::vector<std::string> document;
+        for (std::size_t j = 0; j < size; j++){
+            std::string temp = word + std::to_string(j % 5000);
+            document.push_back(temp);
+            index.add(j,temp);
+        }
+
+
+
+        auto clock_start_1 = std::chrono::steady_clock::now();
+
+        for (int i = 0; i < 20; i++){
+            index.search("lemon6",3);
+        }
+
+        auto clock_stop_1 = std::chrono::steady_clock::now();
+
+        for (int i = 0; i < 20; i++){
+            linear_search(document, "lemon6", 3);
+        }
+
+        auto clock_stop_2 = std::chrono::steady_clock::now();
+
+        double index_time_ms = std::chrono::duration<double, std::milli>(clock_stop_1 - clock_start_1).count() / 20;
+        double linear_time_ms = std::chrono::duration<double, std::milli>(clock_stop_2 - clock_stop_1).count() / 20;
+
+        std::cout << "For size: " << size << " documents, the index speed was " << index_time_ms << " and the linear was " << linear_time_ms << " ,which were both in millisecond, for \"lemon6\"" << std::endl;
+    }
+
 
 }
 
